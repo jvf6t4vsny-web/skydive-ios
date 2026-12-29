@@ -8,13 +8,19 @@ workflows:
     scripts:
       - name: Install build tools
         script: |
-          brew install xcodegen ripgrep
-          if ! command -v rustup >/dev/null 2>&1; then
-            brew install rustup
-          fi
+          set -e
+          brew install xcodegen ripgrep rustup
+          export PATH="$(brew --prefix rustup)/bin:$HOME/.cargo/bin:$PATH"
+          rustup default 1.95.0
+          cargo --version
+          rustc --version
+
       - name: Build Skydive IPA
         script: |
-          export PATH="$HOME/.cargo/bin:$PATH"
+          set -e
+          export PATH="$(brew --prefix rustup)/bin:$HOME/.cargo/bin:$PATH"
+          cargo --version
           bash Scripts/build-macos.sh
+
     artifacts:
       - .build/cell-use-demo-unsigned.ipa
