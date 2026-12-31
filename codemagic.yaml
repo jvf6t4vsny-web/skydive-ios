@@ -24,3 +24,54 @@ workflows:
 
     artifacts:
       - .build/cell-use-demo-unsigned.ipa
+
+  mobile-dive-ipa:
+    name: Mobile Dive IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 55
+    environment:
+      xcode: "27.3"
+
+    scripts:
+      - name: Download Mobile Dive
+        script: |
+          git clone https://github.com/PallavAg/mobile-dive.git mobile-dive
+          cd mobile-dive
+          git checkout bef38f141ced1b81f2e3dc215d571140e64e5d50
+
+      - name: Install tools
+        script: |
+          brew install xcodegen ripgrep rustup
+          export PATH="$(brew --prefix rustup)/bin:$HOME/.cargo/bin:$PATH"
+          rustup default 1.95.0
+          rustup target add aarch64-apple-ios
+
+      - name: Prepare and build
+        script: |
+          set -e
+          export PATH="$(brew --prefix rustup)/bin:$HOME/.cargo/bin:$PATH"
+          cd mobile-dive
+          make test
+          sed -i '' 's/io.github.pallavag.skydive.live/io.github.jvf6t4vsny.mobiledive/g' iOS/project.yml iOS/App/RecoveryTunnel.swift
+          FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
+          xcodebuild \
+            -project build/TestFlight/src/MobileDive.xcodeproj \
+            -scheme MobileDive \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Create IPA
+        script: |
+          cd mobile-dive
+          mkdir -p Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/MobileDive.app Payload/
+          zip -qry MobileDive.ipa Payload
+          unzip -t MobileDive.ipa
+
+    artifacts:
+      - mobile-dive/MobileDive.ipa
