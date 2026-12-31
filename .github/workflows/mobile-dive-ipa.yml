@@ -1,0 +1,61 @@
+name: Build Mobile Dive IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: PallavAg/mobile-dive
+          ref: bef38f141ced1b81f2e3dc215d571140e64e5d50
+          persist-credentials: false
+
+      - name: Install tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen ripgrep
+          rustup toolchain install 1.95.0
+          rustup target add --toolchain 1.95.0 aarch64-apple-ios
+          rustup override set 1.95.0
+
+      - name: Test
+        run: make test
+
+      - name: Configure bundle ID
+        run: |
+          sed -i '' 's/io.github.pallavag.skydive.live/io.github.jvf6t4vsny.mobiledive/g' iOS/project.yml iOS/App/RecoveryTunnel.swift
+
+      - name: Prepare
+        run: FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
+
+      - name: Build
+        run: |
+          xcodebuild \
+            -project build/TestFlight/src/MobileDive.xcodeproj \
+            -scheme MobileDive \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Create IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/MobileDive.app Payload/
+          zip -qry MobileDive.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MobileDive-IPA
+          path: MobileDive.ipa
+          if-no-files-found: error
